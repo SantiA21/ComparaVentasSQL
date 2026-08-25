@@ -1,4 +1,7 @@
-[1.12.3]
+[1.25.4]
+- Se modifica la query del insert en ventas_d, para que inserte el articulo HNC
+
+[1.25.3]
 - Se fixea la query que se usa para insertar venta
 
 [1.25.2]

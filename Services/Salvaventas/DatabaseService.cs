@@ -549,8 +549,8 @@ INSERT INTO VENTAS_D (CBTEE_MODULO,CBTEE_CODIGO,SUC_CODIGO,VEND_CANT,VENE_NUMERO
             VEND_DESPACHO,VEND_LOTEVTO,VEND_UBICACION,vend_dtoxpromo,vend_descpadre,vend_pactual,asi_transmitido,vend_pinta,
             vend_obsplanvta,vend_rubro) 
 VALUES
-	        (N'VTAS',@tipocomprobante,@puntoventa,1.0000,@numerocomprobante,1,N'01',N'999',
-            @total_ticket,0.0000,N'','Delivery',@total_ticket,0.0000,-1,NULL,
+	        (N'VTAS',@tipocomprobante,@puntoventa,1.0000,@numerocomprobante,1,N'01',N'HNC',
+            @total_ticket,0.0000,N'','HNC',@total_ticket,0.0000,-1,NULL,
             @total_ticket,N'',N'',0.0,0.0,N'',0.0,'2001-01-01 00:00:00.000',
             21.0,N'P         ',N'',N'',NULL,NULL,NULL,N'',N'',N' ',0.00,0.00,0.00,N'',NULL,NULL,
             N'',NULL,N'',0.0000,N'                                        ',NULL,NULL,NULL,0.00,NULL);
