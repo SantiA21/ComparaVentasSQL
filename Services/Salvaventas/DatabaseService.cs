@@ -536,7 +536,7 @@ BEGIN
             '0','1','01',@fecha,@fecha,'10','1','1',
             @fecha,'','','0',@fecha,'S','','00',@valCodigo,
             '1.00',@fecha,'','','N','','0.00','','','','','','','','','','','','','1.00','','','',
-            null,null,null,',S','N',null,'','','0001','08:00:00',null,'',null,'','',@CAE,@numerocierre,
+            null,null,null,',S','N',null,'','','0001','08:00:00',null,'',@numerocierre,'','',@CAE,@numerocierre,
             null,null,null,'','288','S','','',@numcaja,'16309441','MOSTRADOR','',null)
 
 END

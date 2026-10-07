@@ -1,3 +1,6 @@
+[1.25.5]
+- Se fixea la query de insertar venta manual
+
 [1.25.4]
 - Se modifica la query del insert en ventas_d, para que inserte el articulo HNC
 
