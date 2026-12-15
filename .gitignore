@@ -71,3 +71,7 @@ $RECYCLE.BIN/
 # ======================================
 # Fin del .gitignore
 # ======================================
+# Configuración con credenciales (cualquier ubicación)
+**/dbconfig.ini
+logger_error.txt
+updated.flag

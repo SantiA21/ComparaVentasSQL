@@ -26,6 +26,8 @@ namespace CinetCore
         private void InicializarBases()
         {
             cbBaseDatos.Items.AddRange(dataAccess.GetKeys());
+            if (cbBaseDatos.Items.Count == 0)
+                return; // Sin dbconfig.ini: antes lanzaba ArgumentOutOfRangeException al abrir el form.
             cbBaseDatos.SelectedIndex = 0;
             selectedDbKey = cbBaseDatos.SelectedItem.ToString();
             cbBaseDatos.SelectedIndexChanged += (_, __) =>
@@ -41,6 +43,13 @@ namespace CinetCore
         private void btnModificar_Click(object sender, EventArgs e)
         {
             if (!ValidarEntrada())
+                return;
+
+            var preview = ConstruirRequest();
+            if (CinetCore.Utils.Alert.Show(
+                    $"Se modificará el comprobante {preview.Sucursal}-{preview.Comprobante} ({preview.TipoComprobante}) en {selectedDbKey}:\n\n" +
+                    $"Total: {preview.Total:N2}\nNeto: {preview.Neto:N2}\nIVA 21%: {preview.Iva:N2}\n\n¿Confirma?",
+                    "Confirmar modificación", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
 
             if (!SeguridadHelper.ValidarClave())
@@ -104,11 +113,7 @@ namespace CinetCore
                 return false;
             }
 
-            if (!decimal.TryParse(
-                txtImporte.Text.Replace(",", "."),
-                NumberStyles.Any,
-                CultureInfo.InvariantCulture,
-                out _))
+            if (!NumeroHelper.TryParseImporte(txtImporte.Text, out decimal importe) || importe <= 0)
             {
                 CinetCore.Utils.Alert.Show("Importe inválido.");
                 return false;
@@ -122,13 +127,11 @@ namespace CinetCore
             string suc = txtSucursal.Text.PadLeft(4, '0');
             string comp = txtComprobante.Text.PadLeft(8, '0');
 
-            decimal total = decimal.Parse(
-                txtImporte.Text.Replace(",", "."),
-                CultureInfo.InvariantCulture
-            );
+            NumeroHelper.TryParseImporte(txtImporte.Text, out decimal total);
 
-            decimal iva = Math.Round(total * 0.21m, 2);
-            decimal neto = Math.Round(total - iva, 2);
+            // El total incluye IVA. Antes se calculaba iva = total * 0,21 (incorrecto:
+            // para $121 daba IVA 25,41 / neto 95,59 en vez de 21 / 100).
+            var (neto, iva) = NumeroHelper.DesglosarIva(total);
 
             return new ModificacionImporteRequest
             {

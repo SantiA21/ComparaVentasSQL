@@ -43,7 +43,8 @@ WHERE SUC_CODIGO = @SUCURSAL
 UPDATE VAL_MOVIMIENTOS
 SET VALM_IMPORTE = @TOTAL
 WHERE CBTEINSUC_CODIGO = @SUCURSAL
-  AND INGE_NUMERO = @COMPROBANTE;
+  AND INGE_NUMERO = @COMPROBANTE
+  AND CBTEIN_CODIGO = @TIPOCBTE;
 ";
 
             using (var conn = _dataAccess.GetConnection(dbKey))
@@ -63,7 +64,14 @@ WHERE CBTEINSUC_CODIGO = @SUCURSAL
                     cmd.Parameters.Add("@IVA1", SqlDbType.Decimal).Value = req.Iva;
                     cmd.Parameters.Add("@NETO1", SqlDbType.Decimal).Value = req.Neto;
 
-                    cmd.ExecuteNonQuery();
+                    int filas = cmd.ExecuteNonQuery();
+                    if (filas == 0)
+                    {
+                        // Antes se informaba "Modificación realizada" aunque el comprobante no existiera.
+                        tran.Rollback();
+                        throw new InvalidOperationException(
+                            $"No se encontró el comprobante {req.Sucursal}-{req.Comprobante} ({req.TipoComprobante}) en {dbKey}. No se modificó nada.");
+                    }
                     tran.Commit();
                     Logger.LogInfo($"[AUDITORÍA] Importe modificado exitosamente en {dbKey}. Sucursal: {req.Sucursal}, Comprobante: {req.Comprobante}, TipoCbte: {req.TipoComprobante}, Nuevo Total: {req.Total}, IVA: {req.Iva}, Neto: {req.Neto}");
                 }

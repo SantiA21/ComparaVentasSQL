@@ -8,28 +8,25 @@ public static class UpdateChecker
 {
     private static readonly string versionUrl =
         "https://raw.githubusercontent.com/SantiA21/ComparaVentasSQL/refs/heads/main/version.txt";
-    
-    private static readonly HttpClient httpClient = new HttpClient();
 
-    public static bool HayActualizacion(out Version versionRemota)
+    // Timeout corto: antes se usaba el default de 100 s y la llamada era sincrónica en el
+    // hilo de UI, dejando la app congelada al iniciar sin internet.
+    private static readonly HttpClient httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+
+    public static async Task<Version?> ObtenerVersionNuevaAsync()
     {
-        versionRemota = null;
-
         try
         {
+            string texto = (await httpClient.GetStringAsync(versionUrl)).Trim();
+            var versionRemota = new Version(texto);
+            Version? versionLocal = Assembly.GetExecutingAssembly().GetName().Version;
 
-            string texto = httpClient.GetStringAsync(versionUrl).GetAwaiter().GetResult().Trim();
-            versionRemota = new Version(texto);
-
-            Version versionLocal =
-                Assembly.GetExecutingAssembly().GetName().Version;
-
-            return versionRemota > versionLocal;
+            return versionLocal != null && versionRemota > versionLocal ? versionRemota : null;
         }
         catch (Exception ex)
         {
             Logger.LogInfo($"[UPDATE] No se pudo verificar actualización remota: {ex.Message}");
-            return false;
+            return null;
         }
     }
 }

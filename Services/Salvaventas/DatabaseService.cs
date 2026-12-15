@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 using Dapper;
 using CinetCore.Infrastructure;
+using CinetCore.Utils;
 
 namespace CinetCore.Services.Salvaventas
 {
@@ -28,7 +29,8 @@ namespace CinetCore.Services.Salvaventas
 
         private string GetConnectionString()
         {
-            return $"Server={_ip},1433;Database=backoffice;User Id=sa;Password={_password};TrustServerCertificate=True;";
+            // _ip ya viene como "host,puerto" desde FormConexionSalvaventas.
+            return CinetCore.Data.DataAccess.BuildConnectionString(_ip, "backoffice", "sa", _password);
         }
 
         public async Task<string> FindEquipoAsync(string sucCodigo, string veneNumero, string cbteeCodigo)
@@ -80,6 +82,8 @@ ORDER BY equipo;";
 
         public async Task EnsureLinkedServerAsync(string equipo)
         {
+            equipo = SqlSafety.ValidarHostname(equipo);
+
             using var connection = new SqlConnection(GetConnectionString());
             await connection.OpenAsync();
 
@@ -90,38 +94,28 @@ ORDER BY equipo;";
             {
                 Logger.Info($"Linked server {equipo} no existe. Creando...");
                 string dataSource = $"{equipo},1433";
-                string addLinkedServer = $@"
-                    EXEC sp_addlinkedserver   
-                       @server=N'{equipo}', 
-                       @srvproduct=N'',
-                       @provider=N'SQLNCLI', 
-                       @datasrc=N'{dataSource}';
-                ";
                 try
                 {
-                    await connection.ExecuteAsync(addLinkedServer);
+                    // Llamadas a SP con parametros: el nombre del equipo y la contrasena
+                    // NUNCA se concatenan en el texto SQL (antes permitia inyeccion SQL como sa).
+                    await connection.ExecuteAsync("master.dbo.sp_addlinkedserver",
+                        new { server = equipo, srvproduct = "", provider = "SQLNCLI", datasrc = dataSource },
+                        commandType: CommandType.StoredProcedure);
                 }
                 catch (Exception ex)
                 {
-                    Logger.Error("Error creando Linked Server con SQLNCLI + datasrc, intentando fallback", ex);
-                    try {
-                        await connection.ExecuteAsync($"EXEC sp_addlinkedserver @server=N'{equipo}', @srvproduct=N'', @provider=N'SQLNCLI', @datasrc=N'{dataSource}'");
-                    } catch (Exception ex2) { 
-                        Logger.Error("Error crítico al crear Linked Server", ex2);
-                        throw new Exception("Error al crear Linked Server: " + ex2.Message); 
-                    }
+                    Logger.Error("Error critico al crear Linked Server", ex);
+                    throw new Exception("Error al crear Linked Server: " + ex.Message, ex);
                 }
 
-                try {
-                    await connection.ExecuteAsync($@"
-                        EXEC sp_addlinkedsrvlogin 
-                            @rmtsrvname = N'{equipo}', 
-                            @useself = N'False', 
-                            @locallogin = NULL, 
-                            @rmtuser = N'sa', 
-                            @rmtpassword = N'{_password}'
-                    ");
-                } catch (Exception ex) { 
+                try
+                {
+                    await connection.ExecuteAsync("master.dbo.sp_addlinkedsrvlogin",
+                        new { rmtsrvname = equipo, useself = "False", locallogin = (string?)null, rmtuser = "sa", rmtpassword = _password },
+                        commandType: CommandType.StoredProcedure);
+                }
+                catch (Exception ex)
+                {
                     Logger.Error("Error creando mapeo de login para linked server", ex);
                 }
             }
@@ -129,6 +123,7 @@ ORDER BY equipo;";
 
         public async Task<List<ResultGroup>> SearchVentaInLinkedServerAsync(string equipo, string sucCodigo, string veneNumero, string cbteeCodigo, System.Threading.CancellationToken cancellationToken = default)
         {
+            equipo = SqlSafety.ValidarHostname(equipo);
             using var connection = new SqlConnection(GetConnectionString());
             await connection.OpenAsync(cancellationToken);
             Logger.Info($"Iniciando búsqueda de rescate en equipo remoto: {equipo}");
@@ -186,6 +181,8 @@ ORDER BY equipo;";
 
         public async Task<(bool Exists, string Message)> ValidarVentaExistenteAsync(string equipo, string dbName, string sucCodigo, string veneNumero, string cbteeCodigo)
         {
+            equipo = SqlSafety.ValidarHostname(equipo);
+            dbName = SqlSafety.ValidarBasePdv(dbName);
             using var connection = new SqlConnection(GetConnectionString());
             await connection.OpenAsync();
 
@@ -346,6 +343,7 @@ ORDER BY equipo;";
 
         public async Task<List<ResultGroup>> SearchVentaPrincipalesAsync(string equipo, string sucCodigo, string veneNumero, string cbteeCodigo, System.Threading.CancellationToken cancellationToken = default)
         {
+            equipo = SqlSafety.ValidarHostname(equipo);
             using var connection = new SqlConnection(GetConnectionString());
             await connection.OpenAsync(cancellationToken);
             var results = new List<ResultGroup>();
@@ -412,6 +410,10 @@ ORDER BY equipo;";
 
         public async Task InsertarVentasRescatadasAsync(string equipo, List<ResultGroup> resultados, string sucCodigo, string veneNumero, string cbteeCodigo, string valCodigo)
         {
+            // NOTA: estos INSERT van contra un linked server; envolverlos en una transaccion
+            // requiere MSDTC configurado en ambos extremos. Si falla a mitad de camino puede
+            // quedar una venta parcial: revisar el log y re-buscar la venta antes de reintentar.
+            equipo = SqlSafety.ValidarHostname(equipo);
             using var connection = new SqlConnection(GetConnectionString());
             await connection.OpenAsync();
 
@@ -432,7 +434,7 @@ ORDER BY equipo;";
 
                 foreach (var dbGroup in dbGroups)
                 {
-                    string dbName = dbGroup.Key;
+                    string dbName = SqlSafety.ValidarBasePdv(dbGroup.Key);
 
                     // Validar primero en la base de datos destino remota
                     var (exists, msg) = await ValidarVentaExistenteAsync(equipo, dbName, sucCodigo, veneNumero, cbteeCodigo);
@@ -449,18 +451,18 @@ ORDER BY equipo;";
                         string destTableName = mappings[sourceName];
 
                         // Obtener columnas locales (remotas en realidad, porque reinsertamos en el equipo remoto)
-                        string colsQueryLocal = $"SELECT COLUMN_NAME FROM [{equipo}].[{dbName}].INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{destTableName}'";
-                        var localCols = (await connection.QueryAsync<string>(colsQueryLocal)).ToList();
+                        string colsQueryLocal = $"SELECT COLUMN_NAME FROM [{equipo}].[{dbName}].INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = @tabla";
+                        var localCols = (await connection.QueryAsync<string>(colsQueryLocal, new { tabla = destTableName })).ToList();
 
                         // Obtener columnas remotas
-                        string colsQueryRemote = $"SELECT COLUMN_NAME FROM [{equipo}].[{dbName}].INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{sourceTableName}'";
-                        var remoteCols = (await connection.QueryAsync<string>(colsQueryRemote)).ToList();
+                        string colsQueryRemote = $"SELECT COLUMN_NAME FROM [{equipo}].[{dbName}].INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = @tabla";
+                        var remoteCols = (await connection.QueryAsync<string>(colsQueryRemote, new { tabla = sourceTableName })).ToList();
 
                         var commonCols = localCols.Intersect(remoteCols, StringComparer.OrdinalIgnoreCase).ToList();
 
                         if (commonCols.Count == 0) continue;
 
-                        string colsList = string.Join(", ", commonCols.Select(c => $"[{c}]"));
+                        string colsList = string.Join(", ", commonCols.Select(c => $"[{c.Replace("]", "]]")}]"));
 
                         // Armar el INSERT
                         string insertQuery = $@"
@@ -514,11 +516,19 @@ ORDER BY equipo;";
             await connection.OpenAsync();
 
             string query = @"
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF EXISTS (select 1 from VENTAS_E where VENE_NUMERO = @numerocomprobante and SUC_CODIGO = @puntoventa and CBTEE_CODIGO = @tipocomprobante)
+   OR EXISTS (select 1 from VENTAS_T where VENE_NUMERO = @numerocomprobante and SUC_CODIGO = @puntoventa and CBTEE_CODIGO = @tipocomprobante)
+BEGIN
+    ROLLBACK TRANSACTION;
+    THROW 50001, 'La venta ya existe en VENTAS_E/VENTAS_T del backoffice. No se inserto nada para evitar duplicados.', 1;
+END
+
 DECLARE @numerocierre AS INT = (select top 1 viaj_numero from VENTAS_E where VENE_NUMERO =(@numerocomprobante - 1) and SUC_CODIGO=@puntoventa)
 DECLARE @peri_cod AS NVARCHAR(4) = (select top 1 PERI_CODIGO from PERIODOS where PERI_DEFAULT ='S')
 
-IF NOT EXISTS (select * from VENTAS_E where VENE_NUMERO =@numerocomprobante and SUC_CODIGO =@puntoventa and CBTEE_CODIGO =@tipocomprobante) 
-BEGIN
   INSERT INTO [VENTAS_E]
            ([SUC_CODIGO],[VTALON_CODIGO],[CBTEE_MODULO],[CBTEE_CODIGO],[VENE_NUMERO],[CLI_CODIGO],[VENDE_CODIGO],[PERI_CODIGO],
             [ASI_NUMERO],[LISP_CODIGO],[OPDGI_CODIGO],[VENE_FECHA],[VENE_FECENTREGA],[OPE_CODIGO],[FPAG_CODIGO],[ESTV_CODIGO],
@@ -538,8 +548,6 @@ BEGIN
             '1.00',@fecha,'','','N','','0.00','','','','','','','','','','','','','1.00','','','',
             null,null,null,',S','N',null,'','','0001','08:00:00',null,'',@numerocierre,'','',@CAE,@numerocierre,
             null,null,null,'','288','S','','',@numcaja,'16309441','MOSTRADOR','',null)
-
-END
 
 INSERT INTO VENTAS_D (CBTEE_MODULO,CBTEE_CODIGO,SUC_CODIGO,VEND_CANT,VENE_NUMERO,VEND_RENGLON,VTALON_CODIGO,ART_CODIGO,
             VEND_PRECIO,VEND_PORCEDESCU,DEP_CODIGO,VEND_COMENTARIO,VEND_PRECIOREAL,VEND_COMISION,VEND_SIGNOSTOCK,VEND_USASTOCK,
@@ -562,13 +570,14 @@ DECLARE @neto1 DECIMAL(18,2)
 
 SET @tasa_iva1 = 0.21
 
+-- El total incluye IVA: neto = total / 1,21 ; iva = total - neto (antes los nombres estaban invertidos)
 SET @subtotal = @total_ticket
-SET @iva1 = @total_ticket / (1 + @tasa_iva1)
-SET @neto1 = @total_ticket - @iva1
+SET @neto1 = ROUND(@total_ticket / (1 + @tasa_iva1), 2)
+SET @iva1 = @total_ticket - @neto1
 
 insert into VENTAS_T values ('VTAS',@tipocomprobante,@puntoventa,@numerocomprobante,'TOTAL','01',@total_ticket,'0.00',null)
-insert into VENTAS_T values ('VTAS',@tipocomprobante,@puntoventa,@numerocomprobante,'IVA1','01',@neto1,'0.00',null)
-insert into VENTAS_T values ('VTAS',@tipocomprobante,@puntoventa,@numerocomprobante,'NETO1','01',@iva1,'0.00',null)
+insert into VENTAS_T values ('VTAS',@tipocomprobante,@puntoventa,@numerocomprobante,'IVA1','01',@iva1,'0.00',null)
+insert into VENTAS_T values ('VTAS',@tipocomprobante,@puntoventa,@numerocomprobante,'NETO1','01',@neto1,'0.00',null)
 insert into VENTAS_T values ('VTAS',@tipocomprobante,@puntoventa,@numerocomprobante,'SUBTOTAL','01',@subtotal,'0.00',null)
 
 INSERT INTO VAL_MOVIMIENTOS (VAL_CODIGO,VALM_ID,CBTEIN_CODIGO,ITAL_CODIGO,CBTEINSUC_CODIGO,INGE_NUMERO,INGD_RENGLON,CBTEEG_CODIGO,
@@ -582,6 +591,8 @@ VALUES
 update VENTAS_E set asi_transmitido = null where SUC_CODIGO = @puntoventa and VENE_NUMERO = @numerocomprobante
 update VENTAS_T set asi_transmitido = null where SUC_CODIGO = @puntoventa and VENE_NUMERO = @numerocomprobante
 update VAL_MOVIMIENTOS set asi_transmitido = null where CBTEINSUC_CODIGO = @puntoventa and INGE_NUMERO = @numerocomprobante
+
+COMMIT TRANSACTION;
 ";
 
             Logger.Info($"Ejecutando Query InsertarVentaManualAsync:\n{query}");
@@ -605,7 +616,7 @@ update VAL_MOVIMIENTOS set asi_transmitido = null where CBTEINSUC_CODIGO = @punt
             using var connection = new SqlConnection(GetConnectionString());
             await connection.OpenAsync();
 
-            string dbPrefix = isBackoffice ? "" : $"[{equipo}].[{dbName}].dbo.";
+            string dbPrefix = isBackoffice ? "" : $"[{SqlSafety.ValidarHostname(equipo)}].[{SqlSafety.ValidarBasePdv(dbName)}].dbo.";
 
             try
             {

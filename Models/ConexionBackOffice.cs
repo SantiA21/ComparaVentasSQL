@@ -2,7 +2,8 @@
 {
     public class ConexionBackOffice
     {
-        public string Ip { get; set; }
+        /// <summary>DataSource completo: "host,puerto".</summary>
+        public string Servidor { get; set; }
         public string Database { get; set; }
         public string Usuario { get; set; }
         public string Password { get; set; }

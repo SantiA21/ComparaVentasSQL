@@ -111,10 +111,27 @@ namespace CinetCore.Data
 
         public SqlConnection GetRemoteConnection(ConexionBackOffice config)
         {
-            var connectionString =
-                $"Server={config.Ip};Database={config.Database};User Id={config.Usuario};Password={config.Password};TrustServerCertificate=True;";
+            return new SqlConnection(BuildConnectionString(config.Servidor, config.Database, config.Usuario, config.Password));
+        }
 
-            return new SqlConnection(connectionString);
+        /// <summary>
+        /// Arma un connection string de forma segura. Nunca interpolar contraseñas/hosts en
+        /// el string a mano: un ';' en la contraseña permite inyectar otras keywords.
+        /// </summary>
+        public static string BuildConnectionString(string server, string database, string user, string password, int? connectTimeoutSeconds = null)
+        {
+            var builder = new SqlConnectionStringBuilder
+            {
+                DataSource = server,
+                InitialCatalog = database,
+                UserID = user,
+                Password = password,
+                TrustServerCertificate = true,
+                Encrypt = SqlConnectionEncryptOption.Optional
+            };
+            if (connectTimeoutSeconds.HasValue)
+                builder.ConnectTimeout = connectTimeoutSeconds.Value;
+            return builder.ConnectionString;
         }
 
         public static string EnsureTrustServerCertificate(string connectionString)

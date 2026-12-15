@@ -35,7 +35,15 @@ namespace CinetCore
                 "Updater.exe"
             );
 
-            Process.Start(updaterPath, Process.GetCurrentProcess().Id.ToString());
+            if (!File.Exists(updaterPath))
+            {
+                Logger.LogInfo($"[UPDATE] No se encontró {updaterPath}. Se continúa con la versión actual.");
+                CinetCore.Utils.Alert.Show("No se encontró Updater.exe junto a la aplicación. Se continúa con la versión actual.",
+                    "Actualización", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            Process.Start(updaterPath, Environment.ProcessId.ToString());
             Application.Exit();
         }
 
@@ -85,7 +93,8 @@ namespace CinetCore
             // 2️⃣ Si NO vengo del updater → chequear si hay update
             if (!Program.ArrancoDesdeUpdater)
             {
-                if (UpdateChecker.HayActualizacion(out Version versionNueva))
+                Version? versionNueva = await UpdateChecker.ObtenerVersionNuevaAsync();
+                if (versionNueva != null)
                 {
 
                     CinetCore.Utils.Alert.Show(
@@ -96,7 +105,6 @@ namespace CinetCore
             );
                     Logger.LogInfo($"[UPDATE] Nueva versión detectada ({versionNueva}). Iniciando actualización automática.");
                     LanzarUpdater();
-                    Application.Exit();
                 }
             }
         }

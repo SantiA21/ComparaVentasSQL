@@ -16,11 +16,13 @@ namespace CinetCore.Forms.Salvaventas
         private static bool _remember = false;
 
         private TextBox txtIp;
+        private TextBox txtPuerto;
         private TextBox txtPassword;
         private CheckBox chkRecordar;
         private Button btnConectar;
         private Label lblStatus;
         private Label lblIp;
+        private Label lblPuerto;
         private Label lblPassword;
         private Label lblVersion;
         private List<VentaRescueRequest> _ventasParaRescatar;
@@ -57,7 +59,10 @@ namespace CinetCore.Forms.Salvaventas
             var lblTitle = new Label() { Text = "Iniciar Sesión", Location = new Point(50, 20), AutoSize = true, Font = new Font("Segoe UI Semibold", 14F, FontStyle.Bold), ForeColor = Color.FromArgb(64, 64, 64) };
 
             lblIp = new Label() { Text = "Dirección IP:", Location = new Point(50, 70), AutoSize = true, ForeColor = Color.Gray };
-            txtIp = new TextBox() { Location = new Point(50, 95), Width = 300, Font = new Font("Segoe UI", 10F) };
+            txtIp = new TextBox() { Location = new Point(50, 95), Width = 215, Font = new Font("Segoe UI", 10F) };
+
+            lblPuerto = new Label() { Text = "Puerto:", Location = new Point(275, 70), AutoSize = true, ForeColor = Color.Gray };
+            txtPuerto = new TextBox() { Text = ServidorHelper.PuertoPorDefecto.ToString(), Location = new Point(275, 95), Width = 75, MaxLength = 5, Font = new Font("Segoe UI", 10F) };
             
             lblPassword = new Label() { Text = "Contraseña:", Location = new Point(50, 135), AutoSize = true, ForeColor = Color.Gray };
             txtPassword = new TextBox() { Location = new Point(50, 160), Width = 300, PasswordChar = '•', Font = new Font("Segoe UI", 10F) };
@@ -74,6 +79,8 @@ namespace CinetCore.Forms.Salvaventas
             this.Controls.Add(lblTitle);
             this.Controls.Add(lblIp);
             this.Controls.Add(txtIp);
+            this.Controls.Add(lblPuerto);
+            this.Controls.Add(txtPuerto);
             this.Controls.Add(lblPassword);
             this.Controls.Add(txtPassword);
             this.Controls.Add(chkRecordar);
@@ -104,17 +111,23 @@ namespace CinetCore.Forms.Salvaventas
                 return;
             }
 
+            if (!ServidorHelper.TryArmarDataSource(ip, txtPuerto.Text, out string servidor, out string error))
+            {
+                CinetCore.Utils.Alert.Show(error, "Error de Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             SetLoading(true, "Conectando al servidor central...");
 
             try
             {
-                string connectionString = $"Data Source={ip};Initial Catalog=backoffice;User ID=sa;Password={password};TrustServerCertificate=True;Connection Timeout=15;";
+                string connectionString = CinetCore.Data.DataAccess.BuildConnectionString(servidor, "backoffice", "sa", password, connectTimeoutSeconds: 15);
                 
                 // Probar conexión
                 using var connection = new SqlConnection(connectionString);
                 await connection.OpenAsync();
 
-                Logger.Info($"Conexión exitosa a IP: {ip}");
+                Logger.Info($"Conexión exitosa a: {servidor}");
 
                 string codLocal = "Desconocido";
                 try
@@ -148,7 +161,7 @@ namespace CinetCore.Forms.Salvaventas
                         modoLote = (respuesta == DialogResult.Yes);
                     }
 
-                    FormMainSalvaventas mainWindow = new FormMainSalvaventas(ip, password, codLocal, _ventasParaRescatar, modoLote);
+                    FormMainSalvaventas mainWindow = new FormMainSalvaventas(servidor, password, codLocal, _ventasParaRescatar, modoLote);
                     mainWindow.Show();
                     this.Close();
                 }
@@ -160,7 +173,7 @@ namespace CinetCore.Forms.Salvaventas
             }
             catch (Exception ex)
             {
-                Logger.Error($"Error al intentar conectar con la IP {ip}", ex);
+                Logger.Error($"Error al intentar conectar con {servidor}", ex);
                 lblStatus.Text = "Error de conexión.";
                 lblStatus.ForeColor = Color.Red;
                 CinetCore.Utils.Alert.Show($"No se pudo conectar a la base de datos.\n\nDetalles:\n{ex.Message}", "Error de Conexión", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -175,6 +188,7 @@ namespace CinetCore.Forms.Salvaventas
         {
             btnConectar.Enabled = !isLoading;
             txtIp.Enabled = !isLoading;
+            txtPuerto.Enabled = !isLoading;
             txtPassword.Enabled = !isLoading;
             chkRecordar.Enabled = !isLoading;
             lblStatus.Text = statusText;

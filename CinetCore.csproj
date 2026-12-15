@@ -22,9 +22,18 @@
     <RootNamespace>CinetCore</RootNamespace>
   </PropertyGroup>
 
-  <!-- 👇 Esto soluciona el error que te daba de recursos -->
+  <!-- dbconfig.ini se lee desde la carpeta del ejecutable (DataAccess) y NUNCA debe embeberse:
+       antes se incluía como EmbeddedResource y las contraseñas 'sa' viajaban dentro del .exe
+       publicado en repo/ (repositorio público). Se copia al output solo si existe, fuera del single-file. -->
   <ItemGroup>
-    <EmbeddedResource Include="dbconfig.ini" />
+    <None Include="dbconfig.ini" Condition="Exists('dbconfig.ini')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.0" />
     <PackageReference Include="Dapper" Version="2.1.79" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.10" />

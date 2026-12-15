@@ -153,12 +153,23 @@ namespace CinetCore.Forms.Salvaventas
                 return;
             }
 
-            if (!decimal.TryParse(importeText.Replace(".", ","), out decimal importeTotal) &&
-                !decimal.TryParse(importeText.Replace(",", "."), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out importeTotal))
+            if (!CinetCore.Utils.NumeroHelper.TryParseImporte(importeText, out decimal importeTotal) || importeTotal <= 0)
             {
                 CinetCore.Utils.Alert.Show("El importe ingresado no es válido.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+
+            if (!int.TryParse(numCaja, out int numCajaInt) || numCajaInt <= 0)
+            {
+                CinetCore.Utils.Alert.Show("El número de caja debe ser un entero positivo.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (CinetCore.Utils.Alert.Show(
+                    $"Se insertará en el Backoffice la venta {sucCodigo}-{veneNumero} ({cbteeCodigo})\n" +
+                    $"Fecha: {fecha:dd/MM/yyyy}  Importe: {importeTotal:N2}  Caja: {numCajaInt}  Medio: {valCodigo}\n\n¿Confirma?",
+                    "Confirmar inserción", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
 
             try
             {
@@ -174,10 +185,17 @@ namespace CinetCore.Forms.Salvaventas
                         {
                             await dbService.InsertarHNCAsync();
                         }
+                        else
+                        {
+                            // Sin el valor HNC la venta quedaría referenciando un medio de pago inexistente.
+                            CinetCore.Utils.Alert.Show("No se insertó la venta: el medio de pago HNC no existe en el backoffice.", "Operación cancelada", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            btnInsertar.Enabled = true;
+                            return;
+                        }
                     }
                 }
 
-                await dbService.InsertarVentaManualAsync(sucCodigo, veneNumero, cbteeCodigo, fecha.Date, importeTotal, cae, int.Parse(numCaja), valCodigo);
+                await dbService.InsertarVentaManualAsync(sucCodigo, veneNumero, cbteeCodigo, fecha.Date, importeTotal, cae, numCajaInt, valCodigo);
 
                 CinetCore.Utils.Alert.Show("La venta se insertó manualmente en el Backoffice de manera exitosa.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 this.DialogResult = DialogResult.OK;

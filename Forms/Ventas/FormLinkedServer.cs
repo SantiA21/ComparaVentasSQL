@@ -27,7 +27,11 @@ namespace CinetCore
                 return;
             }
 
-            string servidor = txtServidorMadre.Text.Trim();
+            if (!ServidorHelper.TryArmarDataSource(txtServidorMadre.Text, txtPuerto.Text, out string servidor, out string errorServidor))
+            {
+                CinetCore.Utils.Alert.Show(errorServidor);
+                return;
+            }
             
             // Validación básica del servidor
             if (servidor.Contains(";") || servidor.Contains("'") || servidor.Contains("\""))
@@ -46,7 +50,7 @@ namespace CinetCore
             }
 
             connectionToMotherServer =
-                $"Server={servidor};Database=BACKOFFICE;User Id=sa;Password={password};TrustServerCertificate=True;";
+                CinetCore.Data.DataAccess.BuildConnectionString(servidor, "BACKOFFICE", "sa", password);
 
             try
             {
@@ -194,8 +198,14 @@ ORDER BY
                 return;
             }
 
-            string linkedServerName = $"[{hostLimpio},1433]";
-            string linkedServerRawName = $"{hostLimpio},1433";
+            if (!ServidorHelper.TryParsePuerto(txtPuertoEquipo.Text, out int puertoEquipo))
+            {
+                CinetCore.Utils.Alert.Show("El puerto del equipo debe ser un número entre 1 y 65535.");
+                return;
+            }
+
+            string linkedServerRawName = $"{hostLimpio},{puertoEquipo}";
+            string linkedServerName = $"[{linkedServerRawName}]";
 
             try
             {
@@ -221,22 +231,24 @@ ORDER BY
 
                         if (exists == 0)
                         {
-                            string addLS = $@"
-EXEC master.dbo.sp_addlinkedserver 
-    @server = '{linkedServerRawName}',
-    @srvproduct = '',
-    @provider = 'SQLNCLI',
-    @datasrc = '{linkedServerRawName}';
-
-EXEC master.dbo.sp_addlinkedsrvlogin 
-    @rmtsrvname = '{linkedServerRawName}',
-    @useself = 'FALSE',
-    @locallogin = NULL,
-    @rmtuser = 'sa',
-    @rmtpassword = '{password}';
-";
-                            using (var cmdAdd = new SqlCommand(addLS, conn))
+                            // SP con parámetros: la contraseña y el host no se concatenan en SQL.
+                            using (var cmdAdd = new SqlCommand("master.dbo.sp_addlinkedserver", conn) { CommandType = CommandType.StoredProcedure })
+                            {
+                                cmdAdd.Parameters.AddWithValue("@server", linkedServerRawName);
+                                cmdAdd.Parameters.AddWithValue("@srvproduct", "");
+                                cmdAdd.Parameters.AddWithValue("@provider", "SQLNCLI");
+                                cmdAdd.Parameters.AddWithValue("@datasrc", linkedServerRawName);
                                 cmdAdd.ExecuteNonQuery();
+                            }
+                            using (var cmdLogin = new SqlCommand("master.dbo.sp_addlinkedsrvlogin", conn) { CommandType = CommandType.StoredProcedure })
+                            {
+                                cmdLogin.Parameters.AddWithValue("@rmtsrvname", linkedServerRawName);
+                                cmdLogin.Parameters.AddWithValue("@useself", "FALSE");
+                                cmdLogin.Parameters.AddWithValue("@locallogin", DBNull.Value);
+                                cmdLogin.Parameters.AddWithValue("@rmtuser", "sa");
+                                cmdLogin.Parameters.AddWithValue("@rmtpassword", password);
+                                cmdLogin.ExecuteNonQuery();
+                            }
                         }
                     }
 
@@ -307,12 +319,14 @@ ORDER BY VENE_FECHA DESC, VENE_HORA DESC;
             if (_formSucursales == null || _formSucursales.IsDisposed)
             {
                 txtServidorMadre.Enabled = false;
+                txtPuerto.Enabled = false;
 
                 _formSucursales = new FormVerSucursalesV2(connectionToMotherServer);
 
                 _formSucursales.FormClosed += (s, args) =>
                 {
                     txtServidorMadre.Enabled = true;
+                    txtPuerto.Enabled = true;
                 };
 
                 _formSucursales.Show();

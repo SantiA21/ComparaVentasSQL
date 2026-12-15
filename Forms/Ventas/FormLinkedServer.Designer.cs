@@ -30,6 +30,10 @@
         {
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(FormLinkedServer));
             txtServidorMadre = new TextBox();
+            txtPuerto = new TextBox();
+            txtPuertoEquipo = new TextBox();
+            lblPuerto = new Label();
+            lblPuertoEquipo = new Label();
             btnCargarEquipos = new Button();
             cbEquipos = new ComboBox();
             btnConsultarEquipo = new Button();
@@ -44,8 +48,44 @@
             // 
             txtServidorMadre.Location = new Point(112, 63);
             txtServidorMadre.Name = "txtServidorMadre";
-            txtServidorMadre.Size = new Size(114, 23);
+            txtServidorMadre.Size = new Size(121, 23);
             txtServidorMadre.TabIndex = 0;
+            // 
+            // txtPuerto
+            // 
+            txtPuerto.Location = new Point(239, 63);
+            txtPuerto.MaxLength = 5;
+            txtPuerto.Name = "txtPuerto";
+            txtPuerto.Size = new Size(56, 23);
+            txtPuerto.TabIndex = 1;
+            txtPuerto.Text = "1433";
+            // 
+            // txtPuertoEquipo
+            // 
+            txtPuertoEquipo.Location = new Point(239, 182);
+            txtPuertoEquipo.MaxLength = 5;
+            txtPuertoEquipo.Name = "txtPuertoEquipo";
+            txtPuertoEquipo.Size = new Size(56, 23);
+            txtPuertoEquipo.TabIndex = 4;
+            txtPuertoEquipo.Text = "1433";
+            // 
+            // lblPuerto
+            // 
+            lblPuerto.AutoSize = true;
+            lblPuerto.Location = new Point(239, 45);
+            lblPuerto.Name = "lblPuerto";
+            lblPuerto.Size = new Size(42, 15);
+            lblPuerto.TabIndex = 17;
+            lblPuerto.Text = "Puerto";
+            // 
+            // lblPuertoEquipo
+            // 
+            lblPuertoEquipo.AutoSize = true;
+            lblPuertoEquipo.Location = new Point(239, 164);
+            lblPuertoEquipo.Name = "lblPuertoEquipo";
+            lblPuertoEquipo.Size = new Size(42, 15);
+            lblPuertoEquipo.TabIndex = 18;
+            lblPuertoEquipo.Text = "Puerto";
             // 
             // btnCargarEquipos
             // 
@@ -56,7 +96,7 @@
             btnCargarEquipos.Location = new Point(112, 92);
             btnCargarEquipos.Name = "btnCargarEquipos";
             btnCargarEquipos.Size = new Size(75, 23);
-            btnCargarEquipos.TabIndex = 1;
+            btnCargarEquipos.TabIndex = 2;
             btnCargarEquipos.Text = "Conectar";
             btnCargarEquipos.UseVisualStyleBackColor = false;
             btnCargarEquipos.Click += btnCargarEquipos_Click;
@@ -67,7 +107,7 @@
             cbEquipos.Location = new Point(112, 182);
             cbEquipos.Name = "cbEquipos";
             cbEquipos.Size = new Size(121, 23);
-            cbEquipos.TabIndex = 2;
+            cbEquipos.TabIndex = 3;
             // 
             // btnConsultarEquipo
             // 
@@ -78,7 +118,7 @@
             btnConsultarEquipo.Location = new Point(112, 211);
             btnConsultarEquipo.Name = "btnConsultarEquipo";
             btnConsultarEquipo.Size = new Size(75, 23);
-            btnConsultarEquipo.TabIndex = 3;
+            btnConsultarEquipo.TabIndex = 5;
             btnConsultarEquipo.Text = "Consultar";
             btnConsultarEquipo.UseVisualStyleBackColor = false;
             btnConsultarEquipo.Click += btnConsultarEquipo_Click;
@@ -151,6 +191,10 @@
             Controls.Add(btnConsultarEquipo);
             Controls.Add(cbEquipos);
             Controls.Add(btnCargarEquipos);
+            Controls.Add(lblPuertoEquipo);
+            Controls.Add(lblPuerto);
+            Controls.Add(txtPuertoEquipo);
+            Controls.Add(txtPuerto);
             Controls.Add(txtServidorMadre);
             Icon = (Icon)resources.GetObject("$this.Icon");
             MaximizeBox = false;
@@ -164,6 +208,10 @@
         #endregion
 
         private TextBox txtServidorMadre;
+        private TextBox txtPuerto;
+        private TextBox txtPuertoEquipo;
+        private Label lblPuerto;
+        private Label lblPuertoEquipo;
         private Button btnCargarEquipos;
         private ComboBox cbEquipos;
         private Button btnConsultarEquipo;

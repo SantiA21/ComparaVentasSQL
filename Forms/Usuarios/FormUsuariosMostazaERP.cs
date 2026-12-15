@@ -19,7 +19,6 @@ namespace CinetCore
 {
     public partial class FormUsuariosMostazaERP : Form
     {
-        private static readonly HttpClient client = new HttpClient();
 
         private int currentPage = 1;
         private int pageSize = 50;
@@ -28,8 +27,6 @@ namespace CinetCore
 
         private System.Windows.Forms.Timer searchTimer;
 
-        private DataAccess dataAccess;
-        private DataTable dtUsuarios;
         public FormUsuariosMostazaERP()
         {
             InitializeComponent();
@@ -77,28 +74,17 @@ namespace CinetCore
 
         private void btnRefrescar_Click(object sender, EventArgs e)
         {
-            CargarUsuarios();
+            _ = CargarUsuarios();
         }
 
-        private async Task<PagedResponse<Usuario>> ObtenerUsuariosAsync(string buscar = null)
+        private Task<PagedResponse<Usuario>?> ObtenerUsuariosAsync(string? buscar = null)
         {
-            string url = $"http://localhost:5000/api/usuarios/mostaza?page={currentPage}&pageSize={pageSize}";
-
-            if (!string.IsNullOrWhiteSpace(buscar))
-                url += $"&buscar={buscar}";
-
-            var response = await client.GetAsync(url);
-
-            if (!response.IsSuccessStatusCode)
-                return null;
-
-            var json = await response.Content.ReadAsStringAsync();
-
-            return JsonSerializer.Deserialize<PagedResponse<Usuario>>(json,
-                new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
+            return ApiClient.GetPagedAsync<Usuario>("api/usuarios/mostaza", new Dictionary<string, string?>
+            {
+                ["page"] = currentPage.ToString(),
+                ["pageSize"] = pageSize.ToString(),
+                ["buscar"] = buscar
+            });
         }
 
         private async Task CargarUsuarios()
@@ -128,8 +114,7 @@ namespace CinetCore
             }
             finally
             {
-                if (primeraCarga == false)
-                    OcultarLoading();
+                OcultarLoading(); // antes quedaba visible si la primera carga fallaba
             }
         }
         private async void txtBuscar_TextChanged(object sender, EventArgs e)

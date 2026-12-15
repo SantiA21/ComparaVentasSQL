@@ -1,3 +1,15 @@
+[1.26.0]
+- Se agrega el campo Puerto (por defecto 1433) en Conexion a BackOffice, Salvaventas y Ventas con CAEA
+- Se corrige el calculo de IVA y neto al modificar importes
+- Modificar importe avisa si el comprobante no existe y pide confirmacion mostrando el desglose
+- Insertar venta manual ya no duplica ventas existentes ni deja ventas a medias si falla
+- Salvaventas pide confirmacion antes de reinsertar y usa siempre la venta buscada
+- Se corrigen las exportaciones a Excel en Comparar Excel y Salvaventas
+- Precios GMG ahora consulta los precios de GMG
+- La aplicacion ya no se congela al iniciar sin internet ni al procesar planillas grandes
+- Mejoras de seguridad y de logs
+- IMPORTANTE: agregar BackOfficePassword y ClaveOperacionesHash en dbconfig.ini (ver dbconfig.example.ini)
+
 [1.25.5]
 - Se fixea la query de insertar venta manual
 

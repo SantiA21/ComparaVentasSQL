@@ -12,8 +12,8 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyCulture("")]
 
 
-[assembly: AssemblyVersion("1.25.5")]
-[assembly: AssemblyFileVersion("1.25.5")]
+[assembly: AssemblyVersion("1.26.0")]
+[assembly: AssemblyFileVersion("1.26.0")]
 
 
 [assembly: ComVisible(false)]

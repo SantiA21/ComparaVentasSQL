@@ -18,6 +18,11 @@ namespace CinetCore.Forms.Salvaventas
         private string _lastEquipo;
         private bool _isBackoffice;
         private string _foundDbName;
+        // Claves de la venta efectivamente buscada/validada. Se usan al reinsertar para
+        // no operar sobre otra venta si el usuario editó los campos después de buscar.
+        private string _lastSuc;
+        private string _lastNumero;
+        private string _lastTipo;
 
         private string _ip;
         private string _password;
@@ -281,6 +286,9 @@ namespace CinetCore.Forms.Salvaventas
                 _lastEquipo = null;
                 _isBackoffice = false;
                 _foundDbName = null;
+                _lastSuc = sucCodigo;
+                _lastNumero = veneNumero;
+                _lastTipo = cbteeCodigo;
 
                 var dbService = new DatabaseService(_ip, _password);
 
@@ -313,6 +321,11 @@ namespace CinetCore.Forms.Salvaventas
 
                 if (!string.IsNullOrEmpty(hostnameManual))
                 {
+                    if (!SqlSafety.EsHostnameValido(hostnameManual))
+                    {
+                        CinetCore.Utils.Alert.Show("El hostname ingresado contiene caracteres no permitidos.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
                     equipo = hostnameManual;
                     lblStatus.Text = $"Utilizando hostname manual: {equipo}...";
                 }
@@ -433,13 +446,14 @@ namespace CinetCore.Forms.Salvaventas
             if (_lastResultados == null || _lastResultados.Count == 0 || string.IsNullOrEmpty(_lastEquipo))
                 return;
 
-            txtSucursal.Text = CinetCore.Utils.IdUnicoParser.NormalizarSucursal(txtSucursal.Text);
-            txtNumero.Text = CinetCore.Utils.IdUnicoParser.NormalizarComprobante(txtNumero.Text);
-
-            string sucCodigo = txtSucursal.Text.Trim();
-            string veneNumero = txtNumero.Text.Trim();
-            string cbteeCodigo = cmbTipo.SelectedItem?.ToString() ?? "";
+            string sucCodigo = _lastSuc;
+            string veneNumero = _lastNumero;
+            string cbteeCodigo = _lastTipo;
             string valCodigo = cmbValCodigo.SelectedItem?.ToString();
+
+            if (CinetCore.Utils.Alert.Show($"Se reinsertará la venta {sucCodigo}-{veneNumero} ({cbteeCodigo}) en el equipo {_lastEquipo} con medio de pago {valCodigo}.\n\n¿Confirma?",
+                    "Confirmar reinserción", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
 
             try
             {
@@ -472,12 +486,12 @@ namespace CinetCore.Forms.Salvaventas
 
         private async Task BtnInsertarValMov_Click(object sender, EventArgs e)
         {
-            txtSucursal.Text = CinetCore.Utils.IdUnicoParser.NormalizarSucursal(txtSucursal.Text);
-            txtNumero.Text = CinetCore.Utils.IdUnicoParser.NormalizarComprobante(txtNumero.Text);
+            if (string.IsNullOrEmpty(_lastSuc) || string.IsNullOrEmpty(_lastNumero))
+                return;
 
-            string sucCodigo = txtSucursal.Text.Trim();
-            string veneNumero = txtNumero.Text.Trim();
-            string cbteeCodigo = cmbTipo.SelectedItem?.ToString() ?? "";
+            string sucCodigo = _lastSuc;
+            string veneNumero = _lastNumero;
+            string cbteeCodigo = _lastTipo;
             string valCodigo = cmbValCodigo.SelectedItem?.ToString() ?? "EFECTIVO";
 
             try
@@ -532,8 +546,8 @@ namespace CinetCore.Forms.Salvaventas
 
         private string GetMotherServerConnectionString()
         {
-            string server = _ip.Contains(",") ? _ip : $"{_ip},1433";
-            return $"Server={server};Database=backoffice;User Id=sa;Password={_password};TrustServerCertificate=True;";
+            // _ip ya viene como "host,puerto" desde FormConexionSalvaventas.
+            return CinetCore.Data.DataAccess.BuildConnectionString(_ip, "backoffice", "sa", _password);
         }
 
         private void BtnVerCajas_Click(object sender, EventArgs e)
@@ -910,6 +924,10 @@ namespace CinetCore.Forms.Salvaventas
                 return;
             }
 
+            if (CinetCore.Utils.Alert.Show($"Se reinsertarán {rescatables.Count} ventas rescatables. ¿Confirma?",
+                    "Confirmar reinserción en lote", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+
             try
             {
                 SetLoading(true, $"Reinsertando {rescatables.Count} ventas en lote...");
@@ -1007,23 +1025,29 @@ namespace CinetCore.Forms.Salvaventas
                             }
                             else
                             {
+                                // ShowResultados agrega pares Label (título) + DataGridView al panel.
+                                string tituloActual = "Resultado";
+                                var nombresUsados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                                 foreach (Control control in panelResultados.Controls)
                                 {
-                                    if (control is GroupBox gb)
+                                    if (control is Label lblTitulo)
                                     {
-                                        var dgv = gb.Controls.OfType<DataGridView>().FirstOrDefault();
-                                        if (dgv != null && dgv.DataSource is DataView dv && dv.Count > 0)
-                                        {
-                                            string nombreHoja = gb.Text.Length > 28 ? gb.Text.Substring(0, 28) : gb.Text;
-                                            string charsInvalidos = "[]*?/\\:";
-                                            foreach (char c in charsInvalidos)
-                                            {
-                                                nombreHoja = nombreHoja.Replace(c, '_');
-                                            }
+                                        tituloActual = lblTitulo.Text;
+                                        continue;
+                                    }
+                                    if (control is DataGridView dgv && dgv.DataSource is DataView dv && dv.Count > 0)
+                                    {
+                                        string nombreHoja = tituloActual;
+                                        foreach (char c in "[]*?/\\:")
+                                            nombreHoja = nombreHoja.Replace(c, '_');
+                                        if (nombreHoja.Length > 28) nombreHoja = nombreHoja.Substring(0, 28);
+                                        string baseNombre = nombreHoja;
+                                        int n = 2;
+                                        while (!nombresUsados.Add(nombreHoja))
+                                            nombreHoja = $"{baseNombre.Substring(0, Math.Min(baseNombre.Length, 25))}_{n++}";
 
-                                            wb.Worksheets.Add(dv.ToTable(), nombreHoja);
-                                            hojasAgregadas++;
-                                        }
+                                        wb.Worksheets.Add(dv.ToTable(), nombreHoja);
+                                        hojasAgregadas++;
                                     }
                                 }
                             }

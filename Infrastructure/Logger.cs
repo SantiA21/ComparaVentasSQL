@@ -3,125 +3,67 @@ using System.IO;
 
 namespace CinetCore.Infrastructure
 {
+    /// <summary>
+    /// Logger de archivos diario. Thread-safe (antes varias tareas async podían escribir
+    /// a la vez y perder líneas por IOException) y registra la excepción completa,
+    /// incluyendo InnerException (antes solo Message + StackTrace del nivel superior).
+    /// </summary>
     public static class Logger
     {
+        private static readonly object _lock = new object();
         private static readonly string logDir =
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
 
         static Logger()
         {
-            if (!Directory.Exists(logDir))
+            try
+            {
                 Directory.CreateDirectory(logDir);
+            }
+            catch { /* sin permisos de escritura: Escribir() cae al archivo de emergencia */ }
         }
 
-        public static void LogError(Exception ex)
-        {
-            try
-            {
-                string file = Path.Combine(logDir, $"error_{DateTime.Now:yyyy-MM-dd}.txt");
-                string msg =
-$@"--------------------
-[{DateTime.Now:HH:mm:ss}] ERROR: {ex.Message}
-STACKTRACE:
-{ex.StackTrace}
-";
+        public static void LogError(Exception ex) =>
+            Escribir("error", $"ERROR: {ex.Message}\n{ex}");
 
-                File.AppendAllText(file, msg);
-            }
-            catch (Exception logEx)
-            {
-                // Si falla el logging, intentar escribir a un archivo de emergencia
-                try
-                {
-                    string emergencyFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logger_error.txt");
-                    File.AppendAllText(emergencyFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] Error al escribir log: {logEx.Message}\n");
-                }
-                catch { /* Si incluso esto falla, ignorar silenciosamente */ }
-            }
-        }
+        public static void LogQuery(string query) =>
+            Escribir("query", $"QUERY REALIZADA (usuario {Environment.UserName}):\n{query}");
 
-        public static void LogQuery(string query)
-        {
-            try
-            {
-                string file = Path.Combine(logDir, $"query_{DateTime.Now:yyyy-MM-dd}.txt");
-                string msg =
-$@"--------------------
-[{DateTime.Now:HH:mm:ss}] QUERY REALIZADA:
-{query}
-";
+        public static void LogInfo(string message) =>
+            Escribir("info", $"INFO: {message}");
 
-                File.AppendAllText(file, msg);
-            }
-            catch (Exception logEx)
-            {
-
-                try
-                {
-                    string emergencyFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logger_error.txt");
-                    File.AppendAllText(emergencyFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] Error al escribir log de query: {logEx.Message}\n");
-                }
-                catch {  }
-            }
-        }
-
-
-        public static void LogInfo(string message)
-        {
-            try
-            {
-                string file = Path.Combine(logDir, $"info_{DateTime.Now:yyyy-MM-dd}.txt");
-                string msg =
-$@"--------------------
-[{DateTime.Now:HH:mm:ss}] INFO: {message}
-";
-
-                File.AppendAllText(file, msg);
-            }
-            catch (Exception logEx)
-            {
-
-                try
-                {
-                    string emergencyFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logger_error.txt");
-                    File.AppendAllText(emergencyFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] Error al escribir log de info: {logEx.Message}\n");
-                }
-                catch { }
-            }
-        }
-
-        // Backward compatibility aliases for Salvaventas DatabaseService
+        // Alias usados por el módulo Salvaventas
         public static void Info(string message) => LogInfo(message);
-        
-        public static void Error(string message)
-        {
-            try
-            {
-                string file = Path.Combine(logDir, $"error_{DateTime.Now:yyyy-MM-dd}.txt");
-                string msg =
-$@"--------------------
-[{DateTime.Now:HH:mm:ss}] ERROR: {message}
-";
-                File.AppendAllText(file, msg);
-            }
-            catch { }
-        }
 
-        public static void Error(string message, Exception ex)
+        public static void Error(string message) =>
+            Escribir("error", $"ERROR: {message}");
+
+        public static void Error(string message, Exception ex) =>
+            Escribir("error", $"ERROR: {message}\nEXCEPTION: {ex}");
+
+        private static void Escribir(string tipo, string contenido)
         {
+            string msg = $"--------------------\n[{DateTime.Now:HH:mm:ss}] {contenido}\n";
             try
             {
-                string file = Path.Combine(logDir, $"error_{DateTime.Now:yyyy-MM-dd}.txt");
-                string msg =
-$@"--------------------
-[{DateTime.Now:HH:mm:ss}] ERROR: {message}
-EXCEPTION: {ex.Message}
-STACKTRACE:
-{ex.StackTrace}
-";
-                File.AppendAllText(file, msg);
+                string file = Path.Combine(logDir, $"{tipo}_{DateTime.Now:yyyy-MM-dd}.txt");
+                lock (_lock)
+                {
+                    File.AppendAllText(file, msg);
+                }
             }
-            catch { }
+            catch (Exception logEx)
+            {
+                try
+                {
+                    string emergencyFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logger_error.txt");
+                    lock (_lock)
+                    {
+                        File.AppendAllText(emergencyFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] Error al escribir log de {tipo}: {logEx.Message}\n");
+                    }
+                }
+                catch { /* último recurso: no romper la app por el logging */ }
+            }
         }
     }
 }

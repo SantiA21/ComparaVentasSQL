@@ -30,15 +30,29 @@ namespace CinetCore.Forms.Usuarios
                 return;
             }
 
+            if (!ServidorHelper.TryArmarDataSource(txtIp.Text, txtPuerto.Text, out string servidor, out string error))
+            {
+                CinetCore.Utils.Alert.Show(error);
+                return;
+            }
+
+            var dataAccess = CinetCore.Infrastructure.AppDI.GetService<CinetCore.Data.DataAccess>();
+            string? password = dataAccess.GetSetting("BackOfficePassword");
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                CinetCore.Utils.Alert.Show("No se encontró la configuración 'BackOfficePassword' en dbconfig.ini.");
+                return;
+            }
+
             var config = new ConexionBackOffice
             {
-                Ip = txtIp.Text.Trim(),
+                Servidor = servidor,
                 Database = "BackOffice",
                 Usuario = "sa",
-                Password = "cinettorcel"
+                Password = password
             };
 
-            var service = new BackOfficeService(CinetCore.Infrastructure.AppDI.GetService<CinetCore.Data.DataAccess>());
+            var service = new BackOfficeService(dataAccess);
 
             try
             {

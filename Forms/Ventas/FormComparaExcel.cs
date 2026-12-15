@@ -78,7 +78,7 @@ public partial class FormComparaExcel : Form
         return dt;
     }
 
-    private void btnProcesar_Click(object sender, EventArgs e)
+    private async void btnProcesar_Click(object sender, EventArgs e)
     {
         if (string.IsNullOrWhiteSpace(txtArchivo.Text))
         {
@@ -86,48 +86,44 @@ public partial class FormComparaExcel : Form
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(selectedDbKey))
+        {
+            CinetCore.Utils.Alert.Show("No hay bases de datos configuradas en dbconfig.ini.");
+            return;
+        }
+
+        string archivo = txtArchivo.Text;
+        string dbKey = selectedDbKey;
+
         try
         {
-            var excelService = new ExcelComparacionService();
-            var ventasService = new VentasERPService(dataAccess);
+            btnProcesar.Enabled = false;
+            UseWaitCursor = true;
+            lblEstado.Text = "⏳ Procesando...";
 
-            DataTable dt = CrearTablaResultados();
-
-            using var sharedConn = dataAccess.GetConnection(selectedDbKey);
-            sharedConn.Open();
-
-            foreach (var fila in excelService.LeerExcel(txtArchivo.Text))
+            // El procesamiento (1 consulta por fila) corre fuera del hilo de UI:
+            // antes la ventana quedaba "No responde" con planillas grandes.
+            DataTable dt = await Task.Run(() =>
             {
-                if (!IdUnicoParser.TryParse(
-                    fila.IdUnico,
-                    out string sucursal,
-                    out string comprobante,
-                    out string tipo))
+                var excelService = new ExcelComparacionService();
+                var ventasService = new VentasERPService(dataAccess);
+                DataTable tabla = CrearTablaResultados();
+
+                using var sharedConn = dataAccess.GetConnection(dbKey);
+                sharedConn.Open();
+
+                foreach (var fila in excelService.LeerExcel(archivo))
                 {
-                    continue;
+                    if (!IdUnicoParser.TryParse(fila.IdUnico, out string sucursal, out string comprobante, out string tipo))
+                        continue;
+
+                    var resultado = ventasService.ObtenerLocalYExistencia(dbKey, sucursal, comprobante, tipo, sharedConn);
+
+                    tabla.Rows.Add(fila.IdUnico, resultado.Local, sucursal, comprobante, tipo,
+                                   fila.Importe, fila.Fecha, fila.CAE, resultado.Existe);
                 }
-
-                var resultado = ventasService.ObtenerLocalYExistencia(
-                    selectedDbKey,
-                    sucursal,
-                    comprobante,
-                    tipo,
-                    sharedConn
-                );
-
-                dt.Rows.Add(
-                    fila.IdUnico,
-                    resultado.Local, 
-                    sucursal,
-                    comprobante,
-                    tipo,
-                    fila.Importe,
-                    fila.Fecha,
-                    fila.CAE,
-                    resultado.Existe
-                );
-            }
-
+                return tabla;
+            });
 
             dtOriginal = dt;
             dgvResultados.DataSource = dt;
@@ -137,18 +133,24 @@ public partial class FormComparaExcel : Form
             CargarComboDesdeTabla(dtOriginal, cbLocal, "Local");
 
             lblEstado.Text = "✅ Proceso finalizado";
-            Logger.LogInfo($"[COMPARACIÓN EXCEL] Proceso finalizado. Archivo: {txtArchivo.Text}, Base de datos: {selectedDbKey}, Filas comparadas: {dt.Rows.Count}");
+            Logger.LogInfo($"[COMPARACIÓN EXCEL] Proceso finalizado. Archivo: {archivo}, Base de datos: {dbKey}, Filas comparadas: {dt.Rows.Count}");
             ActualizarContador();
         }
         catch (Exception ex)
         {
             Logger.LogError(ex);
+            lblEstado.Text = "❌ Error en el proceso";
             CinetCore.Utils.Alert.Show(
                 UserMessageHelper.GetFriendlyMessage("al comparar las ventas con la base de datos", ex),
                 "Error",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error
             );
+        }
+        finally
+        {
+            btnProcesar.Enabled = true;
+            UseWaitCursor = false;
         }
     }
 
@@ -310,7 +312,15 @@ public partial class FormComparaExcel : Form
                 {
                     using (var wb = new XLWorkbook())
                     {
-                        DataTable dt = ((DataView)dgvResultados.DataSource).ToTable();
+                        // DataSource puede ser DataTable (sin filtros) o DataView (con filtros):
+                        // antes el cast directo a DataView fallaba al exportar sin filtrar.
+                        DataTable dt = dgvResultados.DataSource switch
+                        {
+                            DataView dv => dv.ToTable(),
+                            DataTable tabla => tabla.Copy(),
+                            _ => throw new InvalidOperationException("No hay datos para exportar.")
+                        };
+                        if (dt.Columns.Contains("Seleccionado")) dt.Columns.Remove("Seleccionado");
                         wb.Worksheets.Add(dt, "Resultados");
                         wb.SaveAs(sfd.FileName);
                     }
@@ -373,7 +383,7 @@ public partial class FormComparaExcel : Form
         foreach (var r in seleccionadas)
         {
             decimal? importeVal = null;
-            if (decimal.TryParse(r.Cells["Importe"].Value?.ToString()?.Replace(".", ","), out decimal imp))
+            if (NumeroHelper.TryParseImporte(r.Cells["Importe"].Value?.ToString(), out decimal imp))
                 importeVal = imp;
 
             DateTime? fechaVal = null;

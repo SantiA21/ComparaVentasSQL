@@ -104,7 +104,7 @@ namespace CinetCore.Forms.Comunes
             lblEstadoGeneral.Text = "Verificando conexiones en tiempo real...";
             lblEstadoGeneral.ForeColor = Color.DarkBlue;
 
-            var dataAccess = new DataAccess();
+            var dataAccess = AppDI.GetService<DataAccess>();
             var configs = dataAccess.GetAllConnectionStrings();
 
             if (configs.Count == 0)

@@ -17,11 +17,12 @@ namespace CinetCore.Forms.Precios
 {
     public partial class FormPreciosGmg_ERP : Form
     {
-        private static readonly HttpClient client = new HttpClient();
         private int currentPage = 1;
         private int pageSize = 100;
         private int totalRecords = 0;
         private bool primeraCarga = true;
+        private int _versionConsulta;
+        private bool _actualizandoPagina;
         private System.Windows.Forms.Timer searchTimer;
         public FormPreciosGmg_ERP()
         {
@@ -70,6 +71,8 @@ namespace CinetCore.Forms.Precios
 
         private async Task CargarPrecios()
         {
+            // Descarta respuestas viejas si el usuario siguió escribiendo (evita condiciones de carrera).
+            int version = ++_versionConsulta;
             try
             {
                 if (primeraCarga)
@@ -79,85 +82,52 @@ namespace CinetCore.Forms.Precios
                     txtLista.Text.Trim(),
                     txtArticulo.Text.Trim());
 
-                if (resultado == null) return;
+                if (version != _versionConsulta || resultado == null) return;
 
                 totalRecords = resultado.Total;
 
                 dgvPrecios.DataSource = resultado.Data;
 
                 int totalPaginas = (int)Math.Ceiling((double)totalRecords / pageSize);
+                _actualizandoPagina = true;
                 nudPagina.Maximum = totalPaginas == 0 ? 1 : totalPaginas;
-                nudPagina.Value = currentPage;
+                nudPagina.Value = Math.Min(currentPage, (int)nudPagina.Maximum);
+                _actualizandoPagina = false;
 
                 primeraCarga = false;
             }
             catch (Exception ex)
             {
                 Logger.LogError(ex);
-                CinetCore.Utils.Alert.Show(ex.Message);
+                CinetCore.Utils.Alert.Show(UserMessageHelper.GetFriendlyMessage("al consultar la lista de precios", ex));
             }
             finally
             {
-                if (!primeraCarga)
+                // Antes, si la primera carga fallaba, el panel de "cargando" no se ocultaba nunca.
+                if (version == _versionConsulta)
                     OcultarLoading();
             }
         }
 
-        private async Task<PagedResponse<PrecioDto>> ObtenerPreciosAsync(
-    string lista,
-    string articulo)
+        private Task<PagedResponse<PrecioDto>?> ObtenerPreciosAsync(string lista, string articulo)
         {
-            var baseUrl = "http://localhost:5000/api/precios/mostaza";
-
-            var parametros = new List<string>
-    {
-        $"page={currentPage}",
-        $"pageSize={pageSize}"
-    };
-
-            if (!string.IsNullOrWhiteSpace(lista))
-                parametros.Add($"lista={Uri.EscapeDataString(lista)}");
-
-            if (!string.IsNullOrWhiteSpace(articulo))
-                parametros.Add($"articulo={Uri.EscapeDataString(articulo)}");
-
-            var url = baseUrl + "?" + string.Join("&", parametros);
-
-            var response = await client.GetAsync(url);
-
-            if (!response.IsSuccessStatusCode)
+            return ApiClient.GetPagedAsync<PrecioDto>("api/precios/gmg", new Dictionary<string, string?>
             {
-                Logger.LogInfo($"[PRECIOS GMG] Error HTTP al consultar API en {url}: {(int)response.StatusCode} {response.ReasonPhrase}");
-                return null;
-            }
-
-            var json = await response.Content.ReadAsStringAsync();
-
-            return JsonSerializer.Deserialize<PagedResponse<PrecioDto>>(
-                json,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                ["page"] = currentPage.ToString(),
+                ["pageSize"] = pageSize.ToString(),
+                ["lista"] = lista,
+                ["articulo"] = articulo
+            });
         }
 
         private async void btnBuscar_Click(object sender, EventArgs e)
         {
             btnBuscar.Enabled = false;
-
             try
             {
-                var precios = await ObtenerPreciosAsync(
-                    txtLista.Text.Trim(),
-                    txtArticulo.Text.Trim());
-
-                dgvPrecios.DataSource = precios;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex);
-                CinetCore.Utils.Alert.Show(
-                    ex.Message,
-                    "Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                // Antes se asignaba el objeto PagedResponse completo como DataSource (grilla vacía/rota).
+                currentPage = 1;
+                await CargarPrecios();
             }
             finally
             {
@@ -167,14 +137,17 @@ namespace CinetCore.Forms.Precios
 
         private async void nudPagina_ValueChanged(object sender, EventArgs e)
         {
+            if (_actualizandoPagina || currentPage == (int)nudPagina.Value)
+                return;
             currentPage = (int)nudPagina.Value;
             await CargarPrecios();
         }
 
-        private async void txtFiltros_TextChanged(object sender, EventArgs e)
+        private void txtFiltros_TextChanged(object sender, EventArgs e)
         {
-            currentPage = (int)nudPagina.Value;
-            await CargarPrecios();
+            // Debounce: antes se disparaba una consulta HTTP por cada tecla (el timer existía pero no se usaba).
+            searchTimer.Stop();
+            searchTimer.Start();
         }
 
         private void btnVolver_Click(object sender, EventArgs e)
