@@ -41,9 +41,11 @@ CinetCore/
 ├── Infrastructure/        # Servicios de infraestructura y clientes externos
 ├── Models/                # Entidades de dominio
 ├── Services/              # Lógica de negocio encapsulada (SalvaVentas, LinkedServers, API Precios)
-├── Utils/                 # Utilidades comunes (Alertas, UIHelper, Logger, UpdateChecker, AppInfo)
+├── Utils/                 # Utilidades comunes (Alertas, UIHelper, Logger, AppInfo)
+├── Cinet.Actualizador/    # Librería de actualización automática (independiente de CinetCore)
+├── repo/changelog.txt     # Novedades de cada versión (se embeben en el .exe)
 ├── dbconfig.example.ini   # Plantilla de configuración de conexiones y contraseñas SQL
-├── build_release.bat      # Script automatizado para compilación y empaquetado Release
+├── publicar.ps1           # Compila y publica una versión como release de GitHub
 ├── README.md              # Documentación técnica general del repositorio
 └── manual_usuario.txt     # Manual de usuario final (distribuible con el ejecutable)
 ```
@@ -111,31 +113,57 @@ ConnectionString=Server=172.16.0.34;Database=GMG_ERP;User Id=sa;Password=PASSWOR
 
 ---
 
-## 📦 Compilación y Distribución
+## 📦 Compilación y Publicación
 
-El proyecto está preparado para generar ejecutables independientes para arquitecturas Windows x64.
+Se distribuye como un único `CinetCore.exe` autocontenido (x64): las PCs no necesitan tener .NET instalado.
+Las versiones se publican como releases de GitHub en [`SantiA21/cinetcore-releases`](https://github.com/SantiA21/cinetcore-releases), de donde las bajan las PCs.
 
-### Compilación mediante CLI (dotnet publish)
-```powershell
-dotnet publish CinetCore.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true
-```
+### Publicar una versión (`publicar.ps1`)
 
-### Script Batch Automatizado
-También está disponible el script batch en el raíz del repositorio:
-```powershell
-.\build_release.bat
-```
+Requisito: [GitHub CLI](https://cli.github.com/) con una cuenta que pueda escribir en ese repositorio
+(`winget install GitHub.cli` y después `gh auth login`).
 
-El resultado generado se ubicará en la carpeta de salida `bin\Release\net8.0-windows\win-x64\publish\`, conteniendo el ejecutable principal `CinetCore.exe` listo para su despliegue.
+1. Agregar las novedades al principio de `repo\changelog.txt` con el número de versión nuevo, por ejemplo `[1.28.0]`. Son las que ve el usuario al actualizar.
+2. Ejecutar uno de estos:
+   ```powershell
+   .\publicar.ps1 1.28.0 -SoloCompilar   # solo genera los archivos en bin\publicar\1.28.0, no sube nada
+   .\publicar.ps1 1.28.0 -Prueba         # lo sube como pre-release: ninguna PC se actualiza sola
+   .\publicar.ps1 1.28.0                 # lo publica para todas las PCs
+   ```
+   Con `-Obligatoria` la ventana de actualización no ofrece "Más tarde".
+3. Commitear el cambio de versión de `Properties\AssemblyInfo.cs` y el changelog.
+
+El script exige que la primera entrada del changelog sea la de esa versión, pone el número en `AssemblyInfo.cs`, compila, verifica que el `.exe` no contenga contraseñas de `dbconfig.ini` (el repositorio de releases es público), genera `version.json` con el SHA-256 del `.exe` y pide escribir `SI` antes de subir.
+
+### Probar una versión en una sola PC
+
+1. Publicarla con `-Prueba`.
+2. En el `dbconfig.ini` de esa PC agregar:
+   ```ini
+   UrlActualizaciones=https://github.com/SantiA21/cinetcore-releases/releases/download/v1.28.0/version.json
+   ```
+3. Si anda bien, pasarla a todas las PCs:
+   ```powershell
+   gh release edit v1.28.0 --repo SantiA21/cinetcore-releases --prerelease=false --latest
+   ```
+4. Sacar esa línea del `dbconfig.ini`: mientras esté, esa PC solo mira esa versión y no recibe las siguientes.
 
 ---
 
-## 🔄 Sistema de Actualización Automática (`Updater.exe`)
+## 🔄 Actualización Automática (`Cinet.Actualizador`)
 
-1. Al iniciar la aplicación, `UpdateChecker` verifica si existe una versión superior consultando el servicio en línea y el archivo de versión (`version.txt`).
-2. En caso de detectarse una actualización, se muestra un cuadro de diálogo al usuario, se lanza el proceso externo **`Updater.exe`** y `CinetCore.exe` finaliza su ejecución para permitir el reemplazo del binario.
-3. Al terminar, el actualizador reinicia CinetCore generando una bandera local (`updated.flag`).
-4. Si `CinetCore.exe` detecta dicha bandera al arrancar, abre automáticamente la ventana de **Novedades / Changelog** para informar los cambios de la versión.
+La lógica está en la librería `Cinet.Actualizador`, que no depende de CinetCore; `Services/Update/UpdateChecker.cs` la configura.
+
+1. Al iniciar, CinetCore lee `version.json` del último release (los pre-release se ignoran). Sin internet, o si no hay respuesta en 5 s, sigue normalmente y lo deja en el log.
+2. Si hay una versión más nueva, muestra sus novedades con **Actualizar ahora** y **Más tarde**.
+3. Baja el `.exe` como `CinetCore_new.exe` y verifica el SHA-256 de `version.json`. Si no coincide, o la descarga se corta o se cancela, borra lo bajado y no cambia nada.
+4. Renombra el `.exe` en uso a `CinetCore_old.exe` (Windows permite renombrar un `.exe` abierto, pero no sobrescribirlo), pone el nuevo en su lugar y lo abre con `--updated`. Abrirlo puede tardar varios segundos porque Windows y el antivirus lo revisan; mientras tanto la ventana avisa que está trabajando.
+5. Si la versión nueva se cierra con error antes de mostrar su ventana, vuelve a poner la anterior y avisa.
+6. La versión nueva muestra sus novedades (van dentro del `.exe`: se toman de `repo\changelog.txt` al compilar) y borra `CinetCore_old.exe`.
+
+No se actualiza si hay otra ventana de CinetCore abierta desde la misma carpeta. Ejecutando desde Visual Studio no busca actualizaciones.
+
+Hasta la 1.26.0 se usaba otro sistema: `Updater.exe` con `version.txt` y `repo/CinetCore.exe` de este repositorio. Las versiones nuevas borran el `Updater.exe` viejo al iniciar.
 
 ---
 

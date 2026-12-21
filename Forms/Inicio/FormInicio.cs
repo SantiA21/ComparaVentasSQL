@@ -28,25 +28,6 @@ namespace CinetCore
         }
 
 
-        private void LanzarUpdater()
-        {
-            string updaterPath = Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory,
-                "Updater.exe"
-            );
-
-            if (!File.Exists(updaterPath))
-            {
-                Logger.LogInfo($"[UPDATE] No se encontró {updaterPath}. Se continúa con la versión actual.");
-                CinetCore.Utils.Alert.Show("No se encontró Updater.exe junto a la aplicación. Se continúa con la versión actual.",
-                    "Actualización", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            Process.Start(updaterPath, Environment.ProcessId.ToString());
-            Application.Exit();
-        }
-
         private void MostrarVersion()
         {
             string v = AppInfo.Version;
@@ -82,31 +63,19 @@ namespace CinetCore
         private async void FormInicio_Load(object sender, EventArgs e)
         {
             MostrarVersion();
+            UpdateChecker.LimpiarRestos();
 
-            // 1️⃣ Si vengo de una actualización → mostrar changelog
-            if (VengoDeActualizar())
+            // 1️⃣ Si recién se actualizó → mostrar las novedades. El actualizador inicia la versión nueva
+            //    con --updated; updated.flag lo dejaba el Updater.exe viejo (llega así la versión puente).
+            //    VengoDeActualizar() va primero para que el flag se borre siempre.
+            if (VengoDeActualizar() || Program.ArrancoDesdeUpdater)
             {
                 MostrarChangelog();
                 return;
             }
 
-            // 2️⃣ Si NO vengo del updater → chequear si hay update
-            if (!Program.ArrancoDesdeUpdater)
-            {
-                Version? versionNueva = await UpdateChecker.ObtenerVersionNuevaAsync();
-                if (versionNueva != null)
-                {
-
-                    CinetCore.Utils.Alert.Show(
-                "Hay una nueva versión disponible.\nLa aplicación se actualizará automáticamente.",
-                "Actualización",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information
-            );
-                    Logger.LogInfo($"[UPDATE] Nueva versión detectada ({versionNueva}). Iniciando actualización automática.");
-                    LanzarUpdater();
-                }
-            }
+            // 2️⃣ Si no → buscar una versión nueva
+            await UpdateChecker.VerificarAsync(this);
         }
 
         private void importarExcelToolStripMenuItem_Click(object sender, EventArgs e)

@@ -1,7 +1,6 @@
-using CinetCore.Utils;
 using System;
-using System.Net.Http;
-using System.Threading.Tasks;
+using System.IO;
+using System.Reflection;
 using System.Windows.Forms;
 
 
@@ -9,42 +8,36 @@ namespace CinetCore
 {
     public partial class FormChangelog : Form
     {
-        private const string CHANGELOG_URL =
-            "https://raw.githubusercontent.com/SantiA21/ComparaVentasSQL/main/repo/changelog.txt";
+        // repo\changelog.txt va embebido en el .exe (ver CinetCore.csproj). Antes se bajaba del repo
+        // viejo por internet: sin conexión no se veía nada y podía no coincidir con la versión instalada.
+        private const string Recurso = "CinetCore.changelog.txt";
 
         public FormChangelog()
         {
             InitializeComponent();
             CinetCore.Utils.UIHelper.ApplyModernTheme(this);
-            CargarChangelogAsync();
+            txtChangelog.Text = LeerChangelog();
         }
 
-        private async void CargarChangelogAsync()
+        protected override void OnShown(EventArgs e)
         {
-            txtChangelog.Text = "Cargando novedades...";
+            base.OnShown(e);
+            // Al recibir el foco el TextBox selecciona todo el texto: se deja el cursor al principio.
+            txtChangelog.Select(0, 0);
+            txtChangelog.ScrollToCaret();
+        }
 
-            try
-            {
-                using (HttpClient client = new HttpClient())
-                {
-                    client.Timeout = TimeSpan.FromSeconds(10);
+        private static string LeerChangelog()
+        {
+            using Stream? recurso = Assembly.GetExecutingAssembly().GetManifestResourceStream(Recurso);
+            if (recurso == null)
+                return "No hay novedades para mostrar.";
 
-                    string contenido = await client.GetStringAsync(CHANGELOG_URL);
-
-                    contenido = contenido.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
-
-                    txtChangelog.Text = string.IsNullOrWhiteSpace(contenido)
-                        ? "No hay novedades para mostrar."
-                        : contenido;
-                }
-            }
-            catch (Exception ex)
-            {
-                txtChangelog.Text =
-                    "No se pudieron cargar las novedades.\r\n" +
-                    "Verifique su conexi�n a internet.\r\n\r\n" +
-                    ex.Message;
-            }
+            using var lector = new StreamReader(recurso);
+            string contenido = lector.ReadToEnd().Trim();
+            return contenido.Length == 0
+                ? "No hay novedades para mostrar."
+                : contenido.ReplaceLineEndings(Environment.NewLine);
         }
     }
 

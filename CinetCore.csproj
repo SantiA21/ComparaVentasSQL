@@ -22,6 +22,15 @@
     <RootNamespace>CinetCore</RootNamespace>
   </PropertyGroup>
 
+  <!-- El proyecto está en la raíz: sin esto compilaría también los .cs de la librería. -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Cinet.Actualizador\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="Cinet.Actualizador\Cinet.Actualizador.csproj" />
+  </ItemGroup>
+
   <!-- dbconfig.ini se lee desde la carpeta del ejecutable (DataAccess) y NUNCA debe embeberse:
        antes se incluía como EmbeddedResource y las contraseñas 'sa' viajaban dentro del .exe
        publicado en repo/ (repositorio público). Se copia al output solo si existe, fuera del single-file. -->
@@ -31,6 +40,13 @@
       <CopyToPublishDirectory>Never</CopyToPublishDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
+  </ItemGroup>
+
+  <!-- Novedades dentro del .exe: muestran las de la versión instalada y no dependen de internet.
+       publicar.ps1 exige que la primera entrada sea la de la versión que se publica. -->
+  <ItemGroup>
+    <None Remove="repo\changelog.txt" />
+    <EmbeddedResource Include="repo\changelog.txt" LogicalName="CinetCore.changelog.txt" />
   </ItemGroup>
 
   <ItemGroup>
