@@ -1,3 +1,10 @@
+[1.27.0]
+- Nuevo sistema de actualizacion: muestra las novedades y permite elegir "Actualizar ahora" o "Mas tarde"
+- Cada actualizacion se verifica antes de instalarse y, si la version nueva no arranca, se vuelve sola a la anterior
+- Ya no se usa Updater.exe: se borra solo
+- Las novedades se pueden ver aunque no haya internet
+- Cada equipo informa al panel de soporte su nombre, el usuario de Windows y la version que usa
+
 [1.26.0]
 - Se agrega el campo Puerto (por defecto 1433) en Conexion a BackOffice, Salvaventas y Ventas con CAEA
 - Se corrige el calculo de IVA y neto al modificar importes
