@@ -1,3 +1,6 @@
+[1.27.1]
+- Se borran los archivos con nombre de numero (de unos 78 MB cada uno) que dejaban las actualizaciones fallidas del actualizador anterior
+
 [1.27.0]
 - Nuevo sistema de actualizacion: muestra las novedades y permite elegir "Actualizar ahora" o "Mas tarde"
 - Cada actualizacion se verifica antes de instalarse y, si la version nueva no arranca, se vuelve sola a la anterior
