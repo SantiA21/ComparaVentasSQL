@@ -136,6 +136,11 @@ Requisito: [GitHub CLI](https://cli.github.com/) con una cuenta que pueda escrib
 
 El script exige que la primera entrada del changelog sea la de esa versión, pone el número en `AssemblyInfo.cs`, compila, verifica que el `.exe` no contenga contraseñas de `dbconfig.ini` (el repositorio de releases es público), genera `version.json` con el SHA-256 del `.exe` y pide escribir `SI` antes de subir.
 
+Cuando una versión pasa a ser la última (al publicarla sin `-Prueba` o con `gh release edit … --latest`), GitHub puede seguir entregando el `version.json` de la anterior durante uno o dos minutos, hasta que se actualiza su caché. No hace falta hacer nada: una PC que abra CinetCore en ese rato no ve la actualización y la recibe la próxima vez. Para ver qué versión están recibiendo las PCs:
+```powershell
+(Invoke-RestMethod https://github.com/SantiA21/cinetcore-releases/releases/latest/download/version.json).version
+```
+
 ### Probar una versión en una sola PC
 
 1. Publicarla con `-Prueba`.
