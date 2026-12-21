@@ -8,6 +8,7 @@ namespace Cinet.Actualizador
     {
         private readonly ServicioActualizacion _servicio;
         private readonly Manifiesto _manifiesto;
+        private readonly OpcionesActualizador _op;
         private readonly CancellationTokenSource _cts = new();
         private readonly Label _estado;
         private readonly ProgressBar _barra;
@@ -20,6 +21,7 @@ namespace Cinet.Actualizador
         {
             _servicio = servicio;
             _manifiesto = manifiesto;
+            _op = op;
 
             Text = $"Actualización de {op.NombreApp}";
             Font = new Font("Segoe UI", 9F);
@@ -126,6 +128,8 @@ namespace Cinet.Actualizador
             {
                 // Aun si es obligatoria se deja seguir: una actualización fallida no debe impedir trabajar.
                 _ocupado = _aplicando = false;
+                try { _op.AlFallar?.Invoke(ex); }
+                catch (Exception error) { _op.Log($"[UPDATE] Falló el aviso de actualización fallida: {error.Message}"); }
                 _barra.Style = ProgressBarStyle.Continuous;
                 _barra.Visible = false;
                 _estado.Text = "No se pudo actualizar.";

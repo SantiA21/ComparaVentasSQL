@@ -1,0 +1,27 @@
+// Panel de equipos de CinetCore. Ver README.md de esta carpeta.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cinetcore-equipos",
+  // Cuenta de Cloudflare fija: wrangler no puede publicar este Worker en otra por error.
+  "account_id": "e9f8d0e31f8c5db91ccf2bae627b1f3f",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-21",
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cinetcore-equipos",
+      "database_id": "7b9fc56f-bcfb-45a4-91e5-567d57afa3f6"
+    }
+  ],
+  "vars": {
+    // No es secreta: CinetCore la manda desde un .exe público (Services/Equipos/ReporteEquipo.cs).
+    "REPORTE_CLAVE": "596c33a5a2e3e8d719e60d89884dc59b",
+    "REPO_RELEASES": "SantiA21/cinetcore-releases"
+  }
+  // PANEL_CLAVE (contraseña del panel) es un secreto: se carga en el dashboard o con
+  //   npx wrangler secret put PANEL_CLAVE
+}

@@ -43,6 +43,7 @@ CinetCore/
 ├── Services/              # Lógica de negocio encapsulada (SalvaVentas, LinkedServers, API Precios)
 ├── Utils/                 # Utilidades comunes (Alertas, UIHelper, Logger, AppInfo)
 ├── Cinet.Actualizador/    # Librería de actualización automática (independiente de CinetCore)
+├── panel-equipos/         # Worker de Cloudflare: panel de equipos y versiones
 ├── repo/changelog.txt     # Novedades de cada versión (se embeben en el .exe)
 ├── dbconfig.example.ini   # Plantilla de configuración de conexiones y contraseñas SQL
 ├── publicar.ps1           # Compila y publica una versión como release de GitHub
@@ -164,6 +165,10 @@ La lógica está en la librería `Cinet.Actualizador`, que no depende de CinetCo
 No se actualiza si hay otra ventana de CinetCore abierta desde la misma carpeta. Ejecutando desde Visual Studio no busca actualizaciones.
 
 Hasta la 1.26.0 se usaba otro sistema: `Updater.exe` con `version.txt` y `repo/CinetCore.exe` de este repositorio. Las versiones nuevas borran el `Updater.exe` viejo al iniciar.
+
+### Panel de equipos
+
+Cada arranque avisa a un panel (Worker de Cloudflare) qué equipo, usuario de Windows y versión abrió CinetCore, y también si falló una actualización. Sirve para ver qué PCs quedaron desactualizadas. Cómo publicarlo: [`panel-equipos/README.md`](panel-equipos/README.md). En una PC se puede apagar con `UrlReporteEquipos=no` en `dbconfig.ini`.
 
 ---
 

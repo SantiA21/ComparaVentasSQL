@@ -1,0 +1,12 @@
+{
+  "name": "cinetcore-equipos",
+  "private": true,
+  "description": "Panel de equipos de CinetCore (Cloudflare Worker + D1). Ver README.md.",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "tablas": "wrangler d1 execute cinetcore-equipos --remote --file schema.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.1"
+  }
+}

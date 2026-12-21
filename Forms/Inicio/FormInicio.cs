@@ -63,12 +63,17 @@ namespace CinetCore
         private async void FormInicio_Load(object sender, EventArgs e)
         {
             MostrarVersion();
+
+            // El actualizador inicia la versión nueva con --updated; updated.flag lo dejaba el Updater.exe viejo
+            // (llega así la versión puente). VengoDeActualizar() va primero para que el flag se borre siempre.
+            bool recienActualizada = VengoDeActualizar() || Program.ArrancoDesdeUpdater;
+
+            // Antes de LimpiarRestos: el reporte anota el Updater.exe viejo antes de que se borre.
+            ReporteEquipo.Inicio(recienActualizada);
             UpdateChecker.LimpiarRestos();
 
-            // 1️⃣ Si recién se actualizó → mostrar las novedades. El actualizador inicia la versión nueva
-            //    con --updated; updated.flag lo dejaba el Updater.exe viejo (llega así la versión puente).
-            //    VengoDeActualizar() va primero para que el flag se borre siempre.
-            if (VengoDeActualizar() || Program.ArrancoDesdeUpdater)
+            // 1️⃣ Si recién se actualizó → mostrar las novedades
+            if (recienActualizada)
             {
                 MostrarChangelog();
                 return;

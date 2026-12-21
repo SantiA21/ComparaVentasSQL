@@ -31,7 +31,8 @@ public static class UpdateChecker
             VersionActual = Assembly.GetExecutingAssembly().GetName().Version!,
             // El actualizador externo que se usaba hasta la 1.26: ya no hace falta.
             ArchivosObsoletos = new[] { "Updater.exe" },
-            Log = Logger.LogInfo
+            Log = Logger.LogInfo,
+            AlFallar = ReporteEquipo.Fallo
         };
     }
 }

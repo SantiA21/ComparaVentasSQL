@@ -22,6 +22,8 @@ namespace Cinet.Actualizador
         /// <summary>Archivos de un sistema de actualización anterior que se borran al iniciar, relativos a la carpeta del .exe.</summary>
         public IReadOnlyList<string> ArchivosObsoletos { get; init; } = Array.Empty<string>();
         public Action<string> Log { get; init; } = _ => { };
+        /// <summary>Se llama cuando una actualización falla (además de avisarle al usuario), por ejemplo para reportarlo.</summary>
+        public Action<ActualizacionException>? AlFallar { get; init; }
     }
 
     /// <summary>Error con un mensaje apto para mostrarle al usuario.</summary>

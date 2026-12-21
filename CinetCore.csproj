@@ -24,7 +24,7 @@
 
   <!-- El proyecto está en la raíz: sin esto compilaría también los .cs de la librería. -->
   <PropertyGroup>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Cinet.Actualizador\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Cinet.Actualizador\**;panel-equipos\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
